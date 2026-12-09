@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Entrar | Área admin D&amp;S</title>
+<link rel="icon" href="../img/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Montserrat:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="admin" style="background:var(--lilas);display:flex;align-items:center;justify-content:center;padding:40px 16px">
+<form id="form" class="cartao" style="width:100%;max-width:420px;padding:40px 34px;box-shadow:0 24px 60px rgba(91,45,99,.14)">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">
+    <div class="circulo-logo" style="width:96px;box-shadow:none"><img src="../img/logo.jpg" alt="Logo D&amp;S Cerimonial"></div>
+    <h1 style="margin:0;font-family:var(--serif);font-size:34px;color:var(--roxo-escuro)">Área admin</h1>
+    <p class="dica">Acesso só para Leila e Elaine.</p>
+  </div>
+  <p class="aviso" id="erro" hidden></p>
+  <label class="campo">E-mail<input type="email" id="email" autocomplete="username" required></label>
+  <label class="campo">Senha
+    <span style="display:flex;gap:6px"><input type="password" id="senha" autocomplete="current-password" required style="flex:1;min-width:0">
+    <button class="pilula" type="button" id="ver" aria-label="Mostrar senha">Mostrar</button></span>
+  </label>
+  <button class="btn" type="submit" id="entrar">Entrar</button>
+  <button class="pilula" type="button" id="esqueci" style="border:0;align-self:center">Esqueci minha senha</button>
+  <a href="../index.html" class="dica" style="text-align:center">← Voltar para o site</a>
+</form>
+<script type="module">
+import { db, configurado } from '../js/db.js';
+const $ = (s) => document.querySelector(s);
+const erro = (msg) => { $('#erro').textContent = msg; $('#erro').hidden = !msg; };
+
+if (!configurado) erro('O banco ainda não foi configurado. Preencha o arquivo js/config.js (veja o LEIA-ME).');
+else {
+  const { data } = await db.auth.getSession();
+  if (data.session) location.replace('index.html');
+}
+
+$('#ver').addEventListener('click', () => {
+  const s = $('#senha'); const mostrar = s.type === 'password';
+  s.type = mostrar ? 'text' : 'password';
+  $('#ver').textContent = mostrar ? 'Ocultar' : 'Mostrar';
+  $('#ver').setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+});
+
+$('#form').addEventListener('submit', async (ev) => {
+  ev.preventDefault(); erro('');
+  if (!configurado) return;
+  $('#entrar').disabled = true; $('#entrar').textContent = 'Entrando…';
+  const { error } = await db.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#senha').value });
+  if (error) {
+    erro(error.message.includes('Invalid') ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar: ' + error.message);
+    $('#entrar').disabled = false; $('#entrar').textContent = 'Entrar';
+    return;
+  }
+  location.replace('index.html');
+});
+
+$('#esqueci').addEventListener('click', async () => {
+  const email = $('#email').value.trim();
+  if (!email) { erro('Digite seu e-mail acima e clique de novo em "Esqueci minha senha".'); return; }
+  if (!configurado) return;
+  const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: new URL('nova-senha.html', location.href).href });
+  erro(error ? 'Não foi possível enviar: ' + error.message : 'Enviamos um link para criar uma nova senha no seu e-mail.');
+});
+</script>
+</body>
+</html>

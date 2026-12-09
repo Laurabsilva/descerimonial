@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Nova senha | Área admin D&amp;S</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=Montserrat:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="admin" style="background:var(--lilas);display:flex;align-items:center;justify-content:center;padding:40px 16px">
+<form id="form" class="cartao" style="width:100%;max-width:420px">
+  <h1 style="margin:0;font-family:var(--serif);font-size:32px;color:var(--roxo-escuro)">Criar nova senha</h1>
+  <p class="aviso" id="msg" hidden></p>
+  <label class="campo">Nova senha (mínimo 8 caracteres)<input type="password" id="senha" minlength="8" autocomplete="new-password" required></label>
+  <button class="btn" type="submit">Salvar nova senha</button>
+</form>
+<script type="module">
+import { db } from '../js/db.js';
+const msg = (t) => { const p = document.querySelector('#msg'); p.textContent = t; p.hidden = false; };
+document.querySelector('#form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const { error } = await db.auth.updateUser({ password: document.querySelector('#senha').value });
+  if (error) msg('Não foi possível salvar: ' + error.message);
+  else { msg('Senha alterada! Indo para o painel…'); setTimeout(() => location.replace('index.html'), 1200); }
+});
+</script>
+</body>
+</html>

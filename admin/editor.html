@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Editar o site | Área admin D&amp;S</title>
+<link rel="icon" href="../img/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Montserrat:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="admin">
+<header class="ed-topo">
+  <div class="acoes">
+    <a href="index.html">← Painel</a>
+    <span class="ed-selo">Modo administradora</span>
+    <span style="font-size:13px;color:#E7D3EE">Clique em qualquer texto ou foto do site para mudar</span>
+  </div>
+  <div class="acoes">
+    <div class="ed-alternar" role="group" aria-label="Ver como">
+      <button type="button" data-tela="pc" aria-pressed="true">Computador</button>
+      <button type="button" data-tela="celular" aria-pressed="false">Celular</button>
+    </div>
+    <span id="status" style="font-size:12px;color:#E7D3EE" aria-live="polite">Tudo publicado</span>
+    <button class="btn btn--pequeno btn--claro" type="button" id="desfazer" disabled>Desfazer</button>
+    <button class="btn btn--pequeno" type="button" id="publicar" style="background:#fff;color:var(--roxo-escuro);border-color:#fff" disabled>Publicar alterações</button>
+  </div>
+</header>
+<div class="ed-corpo">
+  <div class="ed-previa" id="previa">
+    <iframe id="site" title="Prévia do site"></iframe>
+  </div>
+  <aside class="ed-painel" aria-label="Textos do site">
+    <h2 style="margin:0;font-size:18px;color:var(--roxo-escuro)">Textos e fotos</h2>
+    <p class="dica">Clique numa parte do site ao lado ou escolha aqui. A prévia muda enquanto você digita. Para os clientes, só muda quando você clicar em “Publicar alterações”.</p>
+    <div id="campos" class="lista" style="gap:18px"><p class="dica">Carregando o site…</p></div>
+  </aside>
+</div>
+<script type="module" src="../js/editor.js"></script>
+</body>
+</html>

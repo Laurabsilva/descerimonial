@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Painel | Área admin D&amp;S</title>
+<link rel="icon" href="../img/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Montserrat:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="admin">
+<div class="adm">
+  <nav class="adm__menu" aria-label="Menu do painel">
+    <div class="marca" style="margin-bottom:18px"><span class="marca__logo"><img src="../img/logo.jpg" alt=""></span><span><span class="marca__nome">D&amp;S Admin</span><br><span style="font-size:12px;color:#D9C3E2" id="quem"></span></span></div>
+    <a href="#albuns">Álbuns de eventos</a>
+    <a href="#opinioes">Opiniões</a>
+    <a href="#servicos">Eventos e serviços</a>
+    <a href="#parceiros">Parceiros</a>
+    <a href="editor.html" class="dourado">Ver e editar o site</a>
+    <a href="../index.html" target="_blank" rel="noopener">Ver como cliente ↗</a>
+    <button type="button" id="sair">Sair</button>
+  </nav>
+
+  <main class="adm__conteudo">
+
+    <!-- ÁLBUNS -->
+    <section data-aba="albuns" class="aba">
+      <h1>Álbuns de eventos</h1>
+      <div class="cartao">
+        <h2>Novo álbum</h2>
+        <form id="form-evento" class="lista" style="gap:14px">
+          <div class="linha">
+            <label class="campo">Tipo de evento<select name="type" id="tipos-evento" required></select></label>
+            <label class="campo">Nome do evento<input name="name" required placeholder="Ex.: 15 anos da Júlia"></label>
+          </div>
+          <div class="linha">
+            <label class="campo">Data<input name="date_label" placeholder="Ex.: março de 2026"></label>
+            <label class="campo">Local<input name="place" placeholder="Ex.: Espaço X, Valinhos"></label>
+          </div>
+          <label class="campo">Uma frase sobre a festa<textarea name="description" placeholder="Tema, cores, o que teve de especial…"></textarea></label>
+          <div class="acoes"><button class="btn" type="submit">Criar álbum</button><span class="dica">Depois de criar, envie as fotos e vídeos.</span></div>
+        </form>
+      </div>
+      <div class="cartao">
+        <h2>Seus álbuns</h2>
+        <div class="lista" id="lista-eventos"></div>
+      </div>
+      <div class="cartao" id="album-aberto" hidden></div>
+    </section>
+
+    <!-- OPINIÕES -->
+    <section data-aba="opinioes" class="aba" hidden>
+      <h1>Opiniões</h1>
+      <div class="cartao">
+        <h2>Nova opinião sobre um evento</h2>
+        <p class="dica">A opinião aparece dentro do álbum do evento. As de 5 estrelas também passam na faixa de depoimentos da página inicial.</p>
+        <form id="form-opiniao" class="lista" style="gap:14px">
+          <div class="linha">
+            <label class="campo">Evento<select name="event_id" id="eventos-opiniao" required></select></label>
+            <label class="campo">Nome de quem disse<input name="author" required></label>
+          </div>
+          <div class="linha">
+            <label class="campo">Quem disse<select name="role"><option value="contratante">Contratante (debutante, noivos…)</option><option value="convidado">Convidado</option></select></label>
+            <label class="campo">Estrelas<select name="stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+          </div>
+          <label class="campo">O que disse<textarea name="text" required></textarea></label>
+          <div class="acoes"><button class="btn" type="submit">Salvar opinião</button></div>
+        </form>
+      </div>
+      <div class="cartao"><h2>Opiniões publicadas</h2><div class="lista" id="lista-opinioes"></div></div>
+    </section>
+
+    <!-- SERVIÇOS -->
+    <section data-aba="servicos" class="aba" hidden>
+      <h1>Eventos e serviços</h1>
+      <div class="cartao">
+        <div class="acoes" style="justify-content:space-between"><h2>Lista que aparece no site</h2><button class="btn btn--pequeno" type="button" id="novo-servico">+ Novo evento</button></div>
+        <div class="lista" id="lista-servicos"></div>
+      </div>
+    </section>
+
+    <!-- PARCEIROS -->
+    <section data-aba="parceiros" class="aba" hidden>
+      <h1>Parceiros</h1>
+      <div class="cartao">
+        <div class="acoes" style="justify-content:space-between"><h2>Parceiros no site</h2><button class="btn btn--pequeno" type="button" id="novo-parceiro">+ Novo parceiro</button></div>
+        <div class="lista" id="lista-parceiros"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Editar foto -->
+<dialog class="editor-foto" id="dlg-foto" aria-labelledby="dlg-titulo">
+  <form method="dialog" class="lista" style="gap:18px">
+    <h2 id="dlg-titulo" style="margin:0;font-size:20px;color:var(--roxo-escuro)">Editar foto</h2>
+    <div class="linha" style="align-items:flex-start">
+      <div class="lista" style="gap:8px">
+        <div class="recorte" id="recorte"><span class="recorte__ponto" id="ponto"></span></div>
+        <p class="dica">Clique na parte mais importante da foto (um rosto, por exemplo). Ela fica sempre à vista.</p>
+      </div>
+      <div class="lista" style="gap:16px">
+        <div class="campo">Tamanho no álbum<div class="pilulas" id="tamanhos" role="group" aria-label="Tamanho no álbum"></div></div>
+        <label class="campo">Zoom <input type="range" id="zoom" min="100" max="200" step="5" style="accent-color:var(--roxo)"></label>
+        <div class="acoes">
+          <button class="btn btn--pequeno btn--claro" type="button" id="usar-capa">Usar como capa</button>
+          <button class="btn btn--pequeno btn--perigo" type="button" id="remover-midia">Remover</button>
+        </div>
+      </div>
+    </div>
+    <div class="acoes" style="justify-content:flex-end">
+      <button class="btn btn--claro" value="cancelar">Cancelar</button>
+      <button class="btn" value="salvar" id="salvar-midia">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="../js/admin.js"></script>
+</body>
+</html>
