@@ -19,7 +19,7 @@ const NOMES = {
   'diff.title': 'Diferencial: título', 'diff.text': 'Diferencial: texto',
   'contact.title': 'Título', 'contact.text': 'Texto'
 };
-const NOMES_FOTOS = {}, LARGURAS = {}, FOTOS = new Set();
+const NOMES_FOTOS = {}, LARGURAS = {}, FOTOS = new Set(), AJUSTE_IMG = {};
 const nomeCampo = (k) => NOMES_FOTOS[k] || NOMES[k] || (/\.title$/.test(k) ? 'Título' : /\.t$/.test(k) ? `Passo ${k.match(/\d/)?.[0]}: título` : /\.d$/.test(k) ? `Passo ${k.match(/\d/)?.[0]}: texto` : /\.text$/.test(k) ? 'Texto' : k);
 
 let original = {};   // como está publicado
@@ -42,7 +42,7 @@ window.addEventListener('message', async (ev) => {
     const { campos, fotos } = ev.data;
     const todos = [...fotos.map((f) => ({ ...f, foto: true })), ...campos];
     todos.forEach((c) => { if (!(c.chave in original)) original[c.chave] = c.valor; if (!(c.chave in atual)) atual[c.chave] = c.valor; });
-    fotos.forEach((f) => { FOTOS.add(f.chave); if (f.nome) NOMES_FOTOS[f.chave] = f.nome; LARGURAS[f.chave] = f.largura; });
+    fotos.forEach((f) => { FOTOS.add(f.chave); if (f.nome) NOMES_FOTOS[f.chave] = f.nome; LARGURAS[f.chave] = f.largura; AJUSTE_IMG[f.chave] = f.fit; });
     fotos.forEach((f) => { const k = f.chave + '.ajuste'; if (!(k in original)) original[k] = f.ajuste; if (!(k in atual)) atual[k] = f.ajuste; });
     const grupos = {};
     todos.forEach((c) => { (grupos[c.secao] ||= []).push(c); });
@@ -59,8 +59,8 @@ window.addEventListener('message', async (ev) => {
     atualizarStatus();
   }
 
-  if (tipo === 'largura') {
-    mudarAjuste(ev.data.chave, { w: ev.data.valor, tam: '' });
+  if (tipo === 'zoom') {
+    mudarAjuste(ev.data.chave, { zoom: ev.data.valor });
     redesenharFoto(ev.data.chave);
     return;
   }
@@ -103,24 +103,30 @@ $('#campos').addEventListener('change', async (ev) => {
 });
 
 // ---------- Ajustar fotos do site: tamanho, formato, zoom e ponto de foco ----------
-const FORMATOS = { '': 'Original', '4 / 5': 'Retrato', '1 / 1': 'Quadrada', '16 / 9': 'Paisagem' };
+const FORMATOS = { '': 'Original', redonda: 'Redonda', quadrada: 'Quadrada', retrato: 'Retrato', paisagem: 'Paisagem' };
+const FORMAS = { redonda: ['1 / 1', '50%'], quadrada: ['1 / 1', '14px'], retrato: ['4 / 5', '20px'], paisagem: ['16 / 9', '20px'], '1 / 1': ['1 / 1', '14px'], '4 / 5': ['4 / 5', '20px'], '16 / 9': ['16 / 9', '20px'] };
 const lerAjuste = (chave) => { try { return JSON.parse(atual[chave + '.ajuste'] || '{}'); } catch { return {}; } };
 function painelFoto(chave) {
   const a = lerAjuste(chave), url = atual[chave];
   const caminho = url && !/^https?:/.test(url) ? '../' + url : url;
+  const forma = FORMAS[a.formato] || ['4 / 3', '16px'];
+  const fit = AJUSTE_IMG[chave] || 'cover';
+  const z = a.zoom || 100;
   return `<div class="campo" data-campo="${esc(chave)}" style="gap:10px">${esc(nomeCampo(chave))}
-    <div class="recorte" data-recorte="${esc(chave)}" style="aspect-ratio:${a.formato || '4 / 3'};max-width:260px" title="Clique na parte mais importante da foto">
-      ${caminho ? `<img src="${esc(caminho)}" alt="" style="object-position:${a.x ?? 50}% ${a.y ?? 50}%;transform:scale(${(a.zoom || 100) / 100})">` : '<span class="dica" style="display:flex;height:100%;align-items:center;justify-content:center">Sem foto</span>'}
+    <div class="recorte" data-recorte="${esc(chave)}" style="aspect-ratio:${forma[0]};border-radius:${forma[1]};max-width:${forma[0] === '16 / 9' ? 300 : 220}px;display:flex;align-items:center;justify-content:center" title="Clique na parte mais importante da foto">
+      ${caminho ? `<img src="${esc(caminho)}" alt="" style="object-fit:${fit};object-position:${a.x ?? 50}% ${a.y ?? 50}%;transform:scale(${z / 100})">` : '<span class="dica">Sem foto</span>'}
       <span class="recorte__ponto" style="left:${a.x ?? 50}%;top:${a.y ?? 50}%"></span>
     </div>
-    <span class="dica" style="font-weight:400">Clique na foto acima no ponto que deve ficar sempre à vista (um rosto, por exemplo).</span>
-    <label style="display:flex;flex-direction:column;gap:6px;font-size:12px">Tamanho: <b data-largura-txt="${esc(chave)}">${a.w || LARGURAS[chave] || ''} px</b>
-      <input type="range" min="32" max="900" step="2" value="${a.w || LARGURAS[chave] || 300}" data-largura="${esc(chave)}" style="accent-color:var(--roxo)"></label>
-    <span class="dica" style="font-weight:400">Ou puxe os cantinhos da imagem lá na prévia 👈</span>
-    <span style="font-size:12px">Formato</span>
+    <span class="dica" style="font-weight:400">Clique na miniatura no ponto que deve ficar sempre à vista (um rosto, por exemplo).</span>
+    <label style="display:flex;flex-direction:column;gap:6px;font-size:12px">Tamanho da imagem: <b data-zoom-txt="${esc(chave)}">${z}%</b>
+      <input type="range" min="20" max="300" step="2" value="${z}" data-zoom="${esc(chave)}" style="accent-color:var(--roxo)"></label>
+    <span class="dica" style="font-weight:400">👈 Ou clique na imagem na prévia e puxe os cantinhos. Só a imagem muda; o espaço em volta continua igual.</span>
+    <span style="font-size:12px">Forma do espaço da imagem</span>
     <div class="pilulas">${Object.entries(FORMATOS).map(([k, v]) => `<button type="button" class="pilula" data-ajuste="${esc(chave)}" data-campo-ajuste="formato" data-valor="${k}" aria-pressed="${(a.formato || '') === k}">${v}</button>`).join('')}</div>
-    <label style="display:flex;flex-direction:column;gap:6px;font-size:12px">Zoom
-      <input type="range" min="100" max="250" step="5" value="${a.zoom || 100}" data-zoom="${esc(chave)}" style="accent-color:var(--roxo)"></label>
+    <details style="font-size:12px"><summary style="cursor:pointer;font-weight:600">Mudar o tamanho do espaço (opcional)</summary>
+      <label style="display:flex;flex-direction:column;gap:6px;margin-top:8px">Espaço: <b data-largura-txt="${esc(chave)}">${a.w || LARGURAS[chave] || ''} px</b>
+        <input type="range" min="32" max="900" step="2" value="${a.w || LARGURAS[chave] || 300}" data-largura="${esc(chave)}" style="accent-color:var(--roxo)"></label>
+    </details>
     <div class="acoes">
       <label class="btn btn--pequeno btn--claro">Trocar foto<input type="file" accept="image/*" class="sr" data-foto="${esc(chave)}"></label>
       <button type="button" class="btn btn--pequeno btn--claro" data-resetar="${esc(chave)}">Voltar ao normal</button>
@@ -159,8 +165,10 @@ $('#campos').addEventListener('input', (ev) => {
   }
   const z = ev.target.closest('[data-zoom]'); if (!z) return;
   mudarAjuste(z.dataset.zoom, { zoom: Number(z.value) });
+  enviar({ tipo: 'mostrar', chave: z.dataset.zoom });
   const img = z.closest('.campo').querySelector('.recorte img');
   if (img) img.style.transform = `scale(${z.value / 100})`;
+  document.querySelector(`[data-zoom-txt="${CSS.escape(z.dataset.zoom)}"]`).textContent = z.value + '%';
 });
 
 // Publicar
