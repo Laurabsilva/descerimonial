@@ -28,14 +28,40 @@ $$('#menu a').forEach((a) => a.addEventListener('click', () => $('#menu').classL
 function aplicarTexto(chave, valor) {
   $$(`[data-text="${chave}"]`).forEach((el) => { el.textContent = valor; });
 }
+const TAMANHO_FOTO = { pequena: '240px', media: '340px', grande: '460px' };
 function aplicarImagem(chave, url) {
   $$(`[data-img="${chave}"]`).forEach((el) => {
-    el.innerHTML = url ? `<img src="${esc(url)}" alt="">` : '<span>Sem foto</span>';
+    if (!url) return;
+    el.innerHTML = `<img src="${esc(url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    aplicarAjuste(chave, el.dataset.ajuste);
+  });
+}
+// Ajuste da foto: tamanho, formato, zoom e ponto de foco. Guardado como JSON em "<chave>.ajuste"
+function aplicarAjuste(chave, json) {
+  let a = {};
+  try { a = typeof json === 'string' ? JSON.parse(json || '{}') : (json || {}); } catch { a = {}; }
+  $$(`[data-img="${chave}"]`).forEach((el) => {
+    el.dataset.ajuste = JSON.stringify(a);
+    const largura = TAMANHO_FOTO[a.tam] || '';
+    el.style.width = largura;
+    el.style.flex = largura ? `0 1 ${largura}` : '';
+    el.style.maxWidth = largura ? '100%' : '';
+    el.style.marginInline = largura ? 'auto' : '';
+    el.style.aspectRatio = a.formato || '';
+    const img = el.querySelector('img');
+    if (img && img.style.objectFit === 'cover') {
+      img.style.objectPosition = `${a.x ?? 50}% ${a.y ?? 50}%`;
+      img.style.transform = `scale(${(a.zoom || 100) / 100})`;
+    }
   });
 }
 const t = await textos();
 Object.entries(t).forEach(([k, v]) => {
+  if (k.endsWith('.ajuste')) return;
   if (k.endsWith('.photo')) aplicarImagem(k, v); else if (v) aplicarTexto(k, v);
+});
+Object.entries(t).forEach(([k, v]) => {
+  if (k.endsWith('.ajuste')) aplicarAjuste(k.slice(0, -7), v);
 });
 
 // ---------- Serviços ----------
@@ -70,8 +96,9 @@ function desenharEventos() {
   if (!lista.length) { $('#eventos').innerHTML = '<p class="vazio">Em breve, fotos dos nossos eventos por aqui.</p>'; return; }
   $('#eventos').innerHTML = lista.map((e) => {
     const capa = e.cover_url || midias.find((m) => m.event_id === e.id && m.kind === 'foto')?.url;
+    const ajuste = midias.find((m) => m.url === capa);
     return `<button class="evento" type="button" data-evento="${e.id}" aria-label="Abrir álbum: ${esc(e.name)}">
-      <span class="evento__capa">${capa ? `<img src="${esc(capa)}" alt="" loading="lazy">` : ''}<span class="evento__selo">Ver álbum</span></span>
+      <span class="evento__capa">${capa ? `<img src="${esc(capa)}" alt="" loading="lazy"${ajuste ? ` style="${estiloMidia(ajuste)}"` : ''}>` : ''}<span class="evento__selo">Ver álbum</span></span>
       <span class="evento__tipo">${esc(e.type)}</span><span class="evento__nome">${esc(e.name)}</span></button>`;
   }).join('');
 }
@@ -193,10 +220,11 @@ if (PREVIA) {
     const { tipo, chave, valor } = ev.data || {};
     if (tipo === 'texto') aplicarTexto(chave, valor);
     if (tipo === 'imagem') aplicarImagem(chave, valor);
+    if (tipo === 'ajuste') aplicarAjuste(chave, valor);
     if (tipo === 'rolar') $(`[data-text="${chave}"], [data-img="${chave}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
   // Envia ao editor a lista de tudo que pode ser editado, com o texto atual
   const campos = $$('[data-text]').map((el) => ({ chave: el.dataset.text, valor: el.textContent, secao: el.closest('section')?.id || 'inicio' }));
-  const fotos = $$('[data-img]').map((el) => ({ chave: el.dataset.img, valor: t[el.dataset.img] || '', secao: el.closest('section')?.id }));
+  const fotos = $$('[data-img]').map((el) => ({ chave: el.dataset.img, valor: t[el.dataset.img] || el.querySelector('img')?.getAttribute('src') || '', ajuste: t[el.dataset.img + '.ajuste'] || '{}', secao: el.closest('section')?.id || 'inicio' }));
   window.parent.postMessage({ tipo: 'pronto', campos, fotos }, location.origin);
 }
