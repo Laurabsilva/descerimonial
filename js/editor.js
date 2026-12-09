@@ -15,10 +15,12 @@ const SECOES = {
 const NOMES = {
   'hero.kicker': 'Frase pequena acima do título', 'hero.title': 'Título principal', 'hero.text': 'Texto', 'hero.button': 'Texto do botão',
   'about.title': 'Título', 'about.text': 'Nossa história', 'about.photo': 'Foto de Leila e Elaine',
+  'topo.logo': 'Logo do menu (lá em cima)', 'hero.photo': 'Imagem redonda do topo',
   'diff.title': 'Diferencial: título', 'diff.text': 'Diferencial: texto',
   'contact.title': 'Título', 'contact.text': 'Texto'
 };
-const nomeCampo = (k) => NOMES[k] || (/\.title$/.test(k) ? 'Título' : /\.t$/.test(k) ? `Passo ${k.match(/\d/)?.[0]}: título` : /\.d$/.test(k) ? `Passo ${k.match(/\d/)?.[0]}: texto` : /\.text$/.test(k) ? 'Texto' : k);
+const NOMES_FOTOS = {}, LARGURAS = {}, FOTOS = new Set();
+const nomeCampo = (k) => NOMES_FOTOS[k] || NOMES[k] || (/\.title$/.test(k) ? 'Título' : /\.t$/.test(k) ? `Passo ${k.match(/\d/)?.[0]}: título` : /\.d$/.test(k) ? `Passo ${k.match(/\d/)?.[0]}: texto` : /\.text$/.test(k) ? 'Texto' : k);
 
 let original = {};   // como está publicado
 let atual = {};      // como está no editor
@@ -40,6 +42,7 @@ window.addEventListener('message', async (ev) => {
     const { campos, fotos } = ev.data;
     const todos = [...fotos.map((f) => ({ ...f, foto: true })), ...campos];
     todos.forEach((c) => { if (!(c.chave in original)) original[c.chave] = c.valor; if (!(c.chave in atual)) atual[c.chave] = c.valor; });
+    fotos.forEach((f) => { FOTOS.add(f.chave); if (f.nome) NOMES_FOTOS[f.chave] = f.nome; LARGURAS[f.chave] = f.largura; });
     fotos.forEach((f) => { const k = f.chave + '.ajuste'; if (!(k in original)) original[k] = f.ajuste; if (!(k in atual)) atual[k] = f.ajuste; });
     const grupos = {};
     todos.forEach((c) => { (grupos[c.secao] ||= []).push(c); });
@@ -52,8 +55,14 @@ window.addEventListener('message', async (ev) => {
           </label>`).join('')}
       </fieldset>`).join('');
     // reaplica alterações ainda não publicadas (quando a prévia recarrega)
-    Object.keys(atual).forEach((k) => { if (atual[k] !== original[k]) enviar({ tipo: k.endsWith('.photo') ? 'imagem' : k.endsWith('.ajuste') ? 'ajuste' : 'texto', chave: k.replace(/\.ajuste$/, ''), valor: atual[k] }); });
+    Object.keys(atual).forEach((k) => { if (atual[k] !== original[k]) enviar({ tipo: FOTOS.has(k) ? 'imagem' : k.endsWith('.ajuste') ? 'ajuste' : 'texto', chave: k.replace(/\.ajuste$/, ''), valor: atual[k] }); });
     atualizarStatus();
+  }
+
+  if (tipo === 'largura') {
+    mudarAjuste(ev.data.chave, { w: ev.data.valor, tam: '' });
+    redesenharFoto(ev.data.chave);
+    return;
   }
 
   if (tipo === 'selecionar') {
@@ -74,14 +83,16 @@ $('#campos').addEventListener('input', (ev) => {
 });
 // Clicou num campo do painel → a prévia rola até ele
 $('#campos').addEventListener('focusin', (ev) => {
-  const t = ev.target.closest('[data-chave]'); if (t) enviar({ tipo: 'rolar', chave: t.dataset.chave });
+  const t = ev.target.closest('[data-chave]'); if (t) { enviar({ tipo: 'rolar', chave: t.dataset.chave }); return; }
+  const f = ev.target.closest('[data-largura], [data-zoom]');
+  if (f) enviar({ tipo: 'mostrar', chave: f.dataset.largura || f.dataset.zoom });
 });
 // Trocar foto
 $('#campos').addEventListener('change', async (ev) => {
   const inp = ev.target.closest('[data-foto]'); if (!inp?.files[0]) return;
   aviso('Enviando foto…');
   try {
-    const up = await enviarArquivo(inp.files[0], 'site');
+    const up = await enviarArquivo(inp.files[0], inp.dataset.foto.split('.')[0] === 'parceiro' ? 'parceiros' : 'site');
     atual[inp.dataset.foto] = up.url;
     enviar({ tipo: 'imagem', chave: inp.dataset.foto, valor: up.url });
     enviar({ tipo: 'ajuste', chave: inp.dataset.foto, valor: atual[inp.dataset.foto + '.ajuste'] });
@@ -92,7 +103,6 @@ $('#campos').addEventListener('change', async (ev) => {
 });
 
 // ---------- Ajustar fotos do site: tamanho, formato, zoom e ponto de foco ----------
-const TAMANHOS = { pequena: 'Pequena', media: 'Média', grande: 'Grande' };
 const FORMATOS = { '': 'Original', '4 / 5': 'Retrato', '1 / 1': 'Quadrada', '16 / 9': 'Paisagem' };
 const lerAjuste = (chave) => { try { return JSON.parse(atual[chave + '.ajuste'] || '{}'); } catch { return {}; } };
 function painelFoto(chave) {
@@ -104,8 +114,9 @@ function painelFoto(chave) {
       <span class="recorte__ponto" style="left:${a.x ?? 50}%;top:${a.y ?? 50}%"></span>
     </div>
     <span class="dica" style="font-weight:400">Clique na foto acima no ponto que deve ficar sempre à vista (um rosto, por exemplo).</span>
-    <span style="font-size:12px">Tamanho</span>
-    <div class="pilulas">${Object.entries(TAMANHOS).map(([k, v]) => `<button type="button" class="pilula" data-ajuste="${esc(chave)}" data-campo-ajuste="tam" data-valor="${k}" aria-pressed="${(a.tam || 'grande') === k}">${v}</button>`).join('')}</div>
+    <label style="display:flex;flex-direction:column;gap:6px;font-size:12px">Tamanho: <b data-largura-txt="${esc(chave)}">${a.w || LARGURAS[chave] || ''} px</b>
+      <input type="range" min="32" max="900" step="2" value="${a.w || LARGURAS[chave] || 300}" data-largura="${esc(chave)}" style="accent-color:var(--roxo)"></label>
+    <span class="dica" style="font-weight:400">Ou puxe os cantinhos da imagem lá na prévia 👈</span>
     <span style="font-size:12px">Formato</span>
     <div class="pilulas">${Object.entries(FORMATOS).map(([k, v]) => `<button type="button" class="pilula" data-ajuste="${esc(chave)}" data-campo-ajuste="formato" data-valor="${k}" aria-pressed="${(a.formato || '') === k}">${v}</button>`).join('')}</div>
     <label style="display:flex;flex-direction:column;gap:6px;font-size:12px">Zoom
@@ -129,17 +140,23 @@ function mudarAjuste(chave, mudanca) {
 }
 $('#campos').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-ajuste]');
-  if (b) { mudarAjuste(b.dataset.ajuste, { [b.dataset.campoAjuste]: b.dataset.valor }); redesenharFoto(b.dataset.ajuste); enviar({ tipo: 'rolar', chave: b.dataset.ajuste }); return; }
+  if (b) { mudarAjuste(b.dataset.ajuste, { [b.dataset.campoAjuste]: b.dataset.valor }); redesenharFoto(b.dataset.ajuste); enviar({ tipo: 'mostrar', chave: b.dataset.ajuste }); return; }
   const r = ev.target.closest('[data-recorte]');
   if (r) {
     const box = r.getBoundingClientRect();
     mudarAjuste(r.dataset.recorte, { x: Math.round(((ev.clientX - box.left) / box.width) * 100), y: Math.round(((ev.clientY - box.top) / box.height) * 100) });
-    redesenharFoto(r.dataset.recorte); enviar({ tipo: 'rolar', chave: r.dataset.recorte }); return;
+    redesenharFoto(r.dataset.recorte); enviar({ tipo: 'mostrar', chave: r.dataset.recorte }); return;
   }
   const z = ev.target.closest('[data-resetar]');
   if (z) { atual[z.dataset.resetar + '.ajuste'] = '{}'; enviar({ tipo: 'ajuste', chave: z.dataset.resetar, valor: '{}' }); atualizarStatus(); redesenharFoto(z.dataset.resetar); }
 });
 $('#campos').addEventListener('input', (ev) => {
+  const l = ev.target.closest('[data-largura]');
+  if (l) {
+    mudarAjuste(l.dataset.largura, { w: Number(l.value), tam: '' });
+    document.querySelector(`[data-largura-txt="${CSS.escape(l.dataset.largura)}"]`).textContent = l.value + ' px';
+    return;
+  }
   const z = ev.target.closest('[data-zoom]'); if (!z) return;
   mudarAjuste(z.dataset.zoom, { zoom: Number(z.value) });
   const img = z.closest('.campo').querySelector('.recorte img');
@@ -149,8 +166,17 @@ $('#campos').addEventListener('input', (ev) => {
 // Publicar
 $('#publicar').addEventListener('click', async () => {
   const mudou = atualizarStatus();
-  const linhas = mudou.map((k) => ({ key: k, value: atual[k], updated_at: new Date().toISOString() }));
-  const { error } = await db.from('site_texts').upsert(linhas);
+  // Logos de parceiros e capas de álbuns ficam nas tabelas deles; o resto em site_texts
+  const especiais = mudou.filter((k) => /^(parceiro|evento)\.\d+\.(photo|capa)$/.test(k));
+  for (const k of especiais) {
+    const [tipo, id] = k.split('.');
+    const r = tipo === 'parceiro'
+      ? await db.from('partners').update({ logo_url: atual[k] }).eq('id', id)
+      : await db.from('events').update({ cover_url: atual[k] }).eq('id', id);
+    if (r.error) { aviso('Erro ao publicar: ' + r.error.message); return; }
+  }
+  const linhas = mudou.filter((k) => !especiais.includes(k)).map((k) => ({ key: k, value: atual[k], updated_at: new Date().toISOString() }));
+  const { error } = linhas.length ? await db.from('site_texts').upsert(linhas) : {};
   if (error) { aviso('Erro ao publicar: ' + error.message); return; }
   mudou.forEach((k) => { original[k] = atual[k]; });
   atualizarStatus(); aviso('Publicado! O site já está atualizado.');
