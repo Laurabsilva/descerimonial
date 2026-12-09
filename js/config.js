@@ -1,13 +1,7 @@
-// =========================================================
-// CONFIGURAÇÃO — preencha com os dados do seu projeto Supabase
-// Supabase > Project Settings > API
-// (a "anon public key" pode ficar no site: quem protege os dados
-//  são as regras de segurança criadas no schema.sql)
-// =========================================================
-     // ex.: https://abcdxyz.supabase.co
+// Configuração do Supabase (Project Settings > API Keys)
+export const SUPABASE_URL = 'https://dfmutcyubeudozmboqax.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_cAq6aKio3-hOn7jJ9Tl_vA_uneaIzv2';
 
-NEXT_PUBLIC_SUPABASE_URL=https: '//dfmutcyubeudozmboqax.supabase.co'
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_cAq6aKio3-hOn7jJ9Tl_vA_uneaIzv2'
-
-export const WHATSAPP = '5519995416190';                       // só números, com 55 + DDD
+export const WHATSAPP = '5519995416190';
 export const INSTAGRAM = 'descerimonial';
+
