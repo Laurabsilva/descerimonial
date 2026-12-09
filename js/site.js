@@ -36,6 +36,11 @@ function aplicarImagem(chave, url) {
     aplicarAjuste(chave, el.dataset.ajuste);
   });
 }
+// Forma do quadro onde a imagem fica: proporção e cantos
+const FORMAS = {
+  redonda: ['1 / 1', '50%'], quadrada: ['1 / 1', '14px'], retrato: ['4 / 5', '20px'], paisagem: ['16 / 9', '20px'],
+  '1 / 1': ['1 / 1', ''], '4 / 5': ['4 / 5', ''], '16 / 9': ['16 / 9', '']
+};
 function aplicarLargura(el, largura) {
   el.style.width = largura;
   el.style.flex = largura ? `0 1 ${largura}` : '';
@@ -49,7 +54,9 @@ function aplicarAjuste(chave, json) {
     el.dataset.ajuste = JSON.stringify(a);
     const largura = a.w ? a.w + 'px' : (TAMANHO_FOTO[a.tam] || '');
     aplicarLargura(el, largura);
-    el.style.aspectRatio = a.formato || '';
+    const forma = FORMAS[a.formato];
+    el.style.aspectRatio = forma ? forma[0] : '';
+    el.style.borderRadius = forma ? forma[1] : '';
     const img = el.querySelector('img');
     if (img) {
       img.style.objectPosition = `${a.x ?? 50}% ${a.y ?? 50}%`;
@@ -220,35 +227,40 @@ if (PREVIA) {
   moldura.innerHTML = ['nw', 'ne', 'sw', 'se'].map((c) => `<span class="alca alca--${c}" data-canto="${c}" title="Puxe para aumentar ou diminuir"></span>`).join('') + '<span class="moldura__tam"></span>';
   document.body.append(moldura);
   let alvo = null;
+  // a moldura fica em volta da IMAGEM (não do quadro)
+  const imagemDe = (el) => el?.querySelector('img') || el;
   function posicionar() {
     if (!alvo || !alvo.isConnected) { moldura.hidden = true; return; }
-    const r = alvo.getBoundingClientRect();
+    const r = imagemDe(alvo).getBoundingClientRect();
     Object.assign(moldura.style, { left: r.left + scrollX + 'px', top: r.top + scrollY + 'px', width: r.width + 'px', height: r.height + 'px' });
-    moldura.querySelector('.moldura__tam').textContent = Math.round(r.width) + ' px';
+    let z = 100; try { z = JSON.parse(alvo.dataset.ajuste || '{}').zoom || 100; } catch {}
+    moldura.querySelector('.moldura__tam').textContent = alvo.querySelector('img') ? `Imagem: ${z}%` : 'Sem imagem';
+    moldura.querySelectorAll('.alca').forEach((x) => { x.hidden = !alvo.querySelector('img'); });
   }
   function mostrarMoldura(el) { alvo = el; moldura.hidden = !el; posicionar(); }
   addEventListener('scroll', posicionar, { passive: true });
   addEventListener('resize', posicionar);
   new ResizeObserver(posicionar).observe(document.body);
 
+  // Puxar um cantinho = aumentar ou diminuir só a imagem (o quadro continua igual)
   moldura.addEventListener('pointerdown', (ev) => {
     const alca = ev.target.closest('[data-canto]'); if (!alca || !alvo) return;
+    const img = alvo.querySelector('img'); if (!img) return;
     ev.preventDefault(); ev.stopPropagation();
     alca.setPointerCapture(ev.pointerId);
-    const x0 = ev.clientX, w0 = alvo.getBoundingClientRect().width;
+    let a0 = {}; try { a0 = JSON.parse(alvo.dataset.ajuste || '{}'); } catch {}
+    const z0 = a0.zoom || 100, w0 = img.getBoundingClientRect().width, x0 = ev.clientX;
     const sinal = alca.dataset.canto.includes('w') ? -1 : 1;
-    // imagem centralizada cresce para os dois lados: o movimento conta em dobro
-    const pai = alvo.parentElement, centro = getComputedStyle(pai).justifyContent === 'center' || alvo.style.marginInline === 'auto';
-    const fator = centro ? 2 : 1;
-    const max = Math.max(60, pai.getBoundingClientRect().width);
+    let z = z0;
     alca.onpointermove = (e) => {
-      const w = Math.round(Math.max(32, Math.min(max, w0 + sinal * fator * (e.clientX - x0))));
-      aplicarLargura(alvo, w + 'px');
+      const w = Math.max(8, w0 + sinal * 2 * (e.clientX - x0)); // a imagem cresce a partir do centro
+      z = Math.round(Math.max(20, Math.min(300, z0 * w / w0)));
+      aplicarAjuste(alvo.dataset.img, { ...a0, zoom: z });
       posicionar();
     };
     alca.onpointerup = alca.onpointercancel = () => {
       alca.onpointermove = alca.onpointerup = alca.onpointercancel = null;
-      window.parent.postMessage({ tipo: 'largura', chave: alvo.dataset.img, valor: Math.round(alvo.getBoundingClientRect().width) }, location.origin);
+      window.parent.postMessage({ tipo: 'zoom', chave: alvo.dataset.img, valor: z }, location.origin);
     };
   });
 
@@ -273,7 +285,7 @@ if (PREVIA) {
     if (tipo === 'ajuste') aplicarAjuste(chave, valor);
     if (tipo === 'rolar' || tipo === 'mostrar') {
       const el = $(`[data-text="${chave}"], [data-img="${chave}"]`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!(tipo === 'mostrar' && el === alvo)) el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (tipo === 'mostrar' && el?.dataset.img) {
         $$('.selecionado').forEach((x) => x.classList.remove('selecionado'));
         el.classList.add('selecionado'); mostrarMoldura(el);
@@ -289,6 +301,7 @@ if (PREVIA) {
     valor: t[el.dataset.img] || el.querySelector('img')?.getAttribute('src') || '',
     ajuste: t[el.dataset.img + '.ajuste'] || '{}',
     largura: Math.round(el.getBoundingClientRect().width),
+    fit: el.dataset.fit || 'cover',
     secao: el.closest('section')?.id || 'inicio'
   }));
   window.parent.postMessage({ tipo: 'pronto', campos, fotos }, location.origin);
