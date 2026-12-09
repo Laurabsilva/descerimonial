@@ -40,21 +40,19 @@ window.addEventListener('message', async (ev) => {
     const { campos, fotos } = ev.data;
     const todos = [...fotos.map((f) => ({ ...f, foto: true })), ...campos];
     todos.forEach((c) => { if (!(c.chave in original)) original[c.chave] = c.valor; if (!(c.chave in atual)) atual[c.chave] = c.valor; });
+    fotos.forEach((f) => { const k = f.chave + '.ajuste'; if (!(k in original)) original[k] = f.ajuste; if (!(k in atual)) atual[k] = f.ajuste; });
     const grupos = {};
     todos.forEach((c) => { (grupos[c.secao] ||= []).push(c); });
     $('#campos').innerHTML = Object.entries(grupos).map(([secao, lista]) => `
       <fieldset style="border:1px solid var(--lilas-2);border-radius:16px;padding:16px;margin:0;display:flex;flex-direction:column;gap:12px">
         <legend style="padding:0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--roxo-medio)">${esc(SECOES[secao] || secao)}</legend>
-        ${lista.map((c) => c.foto ? `
-          <div class="campo" data-campo="${esc(c.chave)}">${esc(nomeCampo(c.chave))}
-            <label class="btn btn--pequeno btn--claro" style="align-self:flex-start">Trocar foto<input type="file" accept="image/*" class="sr" data-foto="${esc(c.chave)}"></label>
-          </div>` : `
+        ${lista.map((c) => c.foto ? painelFoto(c.chave) : `
           <label class="campo" data-campo="${esc(c.chave)}">${esc(nomeCampo(c.chave))}
             <textarea data-chave="${esc(c.chave)}" rows="${c.valor.length > 90 ? 4 : 2}">${esc(atual[c.chave])}</textarea>
           </label>`).join('')}
       </fieldset>`).join('');
     // reaplica alterações ainda não publicadas (quando a prévia recarrega)
-    Object.keys(atual).forEach((k) => { if (atual[k] !== original[k]) enviar({ tipo: k.endsWith('.photo') ? 'imagem' : 'texto', chave: k, valor: atual[k] }); });
+    Object.keys(atual).forEach((k) => { if (atual[k] !== original[k]) enviar({ tipo: k.endsWith('.photo') ? 'imagem' : k.endsWith('.ajuste') ? 'ajuste' : 'texto', chave: k.replace(/\.ajuste$/, ''), valor: atual[k] }); });
     atualizarStatus();
   }
 
@@ -62,7 +60,7 @@ window.addEventListener('message', async (ev) => {
     const campo = document.querySelector(`[data-campo="${CSS.escape(ev.data.chave)}"]`);
     if (!campo) return;
     campo.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    (campo.querySelector('textarea') || campo.querySelector('label.btn'))?.focus({ preventScroll: true });
+    (campo.querySelector('textarea') || campo.querySelector('button, label.btn'))?.focus({ preventScroll: true });
     campo.animate([{ background: '#F4ECF7' }, { background: 'transparent' }], { duration: 1200 });
   }
 });
@@ -86,9 +84,66 @@ $('#campos').addEventListener('change', async (ev) => {
     const up = await enviarArquivo(inp.files[0], 'site');
     atual[inp.dataset.foto] = up.url;
     enviar({ tipo: 'imagem', chave: inp.dataset.foto, valor: up.url });
+    enviar({ tipo: 'ajuste', chave: inp.dataset.foto, valor: atual[inp.dataset.foto + '.ajuste'] });
     enviar({ tipo: 'rolar', chave: inp.dataset.foto });
+    redesenharFoto(inp.dataset.foto);
     atualizarStatus(); aviso('Foto pronta na prévia. Publique para valer no site.');
   } catch (erro) { aviso(erro.message); }
+});
+
+// ---------- Ajustar fotos do site: tamanho, formato, zoom e ponto de foco ----------
+const TAMANHOS = { pequena: 'Pequena', media: 'Média', grande: 'Grande' };
+const FORMATOS = { '': 'Original', '4 / 5': 'Retrato', '1 / 1': 'Quadrada', '16 / 9': 'Paisagem' };
+const lerAjuste = (chave) => { try { return JSON.parse(atual[chave + '.ajuste'] || '{}'); } catch { return {}; } };
+function painelFoto(chave) {
+  const a = lerAjuste(chave), url = atual[chave];
+  const caminho = url && !/^https?:/.test(url) ? '../' + url : url;
+  return `<div class="campo" data-campo="${esc(chave)}" style="gap:10px">${esc(nomeCampo(chave))}
+    <div class="recorte" data-recorte="${esc(chave)}" style="aspect-ratio:${a.formato || '4 / 3'};max-width:260px" title="Clique na parte mais importante da foto">
+      ${caminho ? `<img src="${esc(caminho)}" alt="" style="object-position:${a.x ?? 50}% ${a.y ?? 50}%;transform:scale(${(a.zoom || 100) / 100})">` : '<span class="dica" style="display:flex;height:100%;align-items:center;justify-content:center">Sem foto</span>'}
+      <span class="recorte__ponto" style="left:${a.x ?? 50}%;top:${a.y ?? 50}%"></span>
+    </div>
+    <span class="dica" style="font-weight:400">Clique na foto acima no ponto que deve ficar sempre à vista (um rosto, por exemplo).</span>
+    <span style="font-size:12px">Tamanho</span>
+    <div class="pilulas">${Object.entries(TAMANHOS).map(([k, v]) => `<button type="button" class="pilula" data-ajuste="${esc(chave)}" data-campo-ajuste="tam" data-valor="${k}" aria-pressed="${(a.tam || 'grande') === k}">${v}</button>`).join('')}</div>
+    <span style="font-size:12px">Formato</span>
+    <div class="pilulas">${Object.entries(FORMATOS).map(([k, v]) => `<button type="button" class="pilula" data-ajuste="${esc(chave)}" data-campo-ajuste="formato" data-valor="${k}" aria-pressed="${(a.formato || '') === k}">${v}</button>`).join('')}</div>
+    <label style="display:flex;flex-direction:column;gap:6px;font-size:12px">Zoom
+      <input type="range" min="100" max="250" step="5" value="${a.zoom || 100}" data-zoom="${esc(chave)}" style="accent-color:var(--roxo)"></label>
+    <div class="acoes">
+      <label class="btn btn--pequeno btn--claro">Trocar foto<input type="file" accept="image/*" class="sr" data-foto="${esc(chave)}"></label>
+      <button type="button" class="btn btn--pequeno btn--claro" data-resetar="${esc(chave)}">Voltar ao normal</button>
+    </div>
+  </div>`;
+}
+function redesenharFoto(chave) {
+  const velho = document.querySelector(`[data-campo="${CSS.escape(chave)}"]`);
+  if (velho) velho.outerHTML = painelFoto(chave);
+}
+function mudarAjuste(chave, mudanca) {
+  const a = { ...lerAjuste(chave), ...mudanca };
+  Object.keys(a).forEach((k) => { if (a[k] === '' || a[k] === undefined) delete a[k]; });
+  atual[chave + '.ajuste'] = JSON.stringify(a);
+  enviar({ tipo: 'ajuste', chave, valor: atual[chave + '.ajuste'] });
+  atualizarStatus();
+}
+$('#campos').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-ajuste]');
+  if (b) { mudarAjuste(b.dataset.ajuste, { [b.dataset.campoAjuste]: b.dataset.valor }); redesenharFoto(b.dataset.ajuste); enviar({ tipo: 'rolar', chave: b.dataset.ajuste }); return; }
+  const r = ev.target.closest('[data-recorte]');
+  if (r) {
+    const box = r.getBoundingClientRect();
+    mudarAjuste(r.dataset.recorte, { x: Math.round(((ev.clientX - box.left) / box.width) * 100), y: Math.round(((ev.clientY - box.top) / box.height) * 100) });
+    redesenharFoto(r.dataset.recorte); enviar({ tipo: 'rolar', chave: r.dataset.recorte }); return;
+  }
+  const z = ev.target.closest('[data-resetar]');
+  if (z) { atual[z.dataset.resetar + '.ajuste'] = '{}'; enviar({ tipo: 'ajuste', chave: z.dataset.resetar, valor: '{}' }); atualizarStatus(); redesenharFoto(z.dataset.resetar); }
+});
+$('#campos').addEventListener('input', (ev) => {
+  const z = ev.target.closest('[data-zoom]'); if (!z) return;
+  mudarAjuste(z.dataset.zoom, { zoom: Number(z.value) });
+  const img = z.closest('.campo').querySelector('.recorte img');
+  if (img) img.style.transform = `scale(${z.value / 100})`;
 });
 
 // Publicar
