@@ -45,7 +45,7 @@ button { font-family: inherit; }
 .topo { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.96); backdrop-filter: blur(6px); border-bottom: 1px solid var(--lilas-2); }
 .topo .container { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
 .marca { display: flex; align-items: center; gap: 12px; text-decoration: none; }
-.marca__logo { width: 48px; height: 48px; border-radius: 50%; background: var(--lilas-logo); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.marca__logo { flex: none; width: 48px; aspect-ratio: 1; border-radius: 50%; background: var(--lilas-logo); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .marca__logo img { width: 62%; }
 .marca__nome { font-family: var(--serif); font-size: 24px; font-weight: 700; color: var(--roxo); }
 .menu { display: flex; gap: 22px; font-size: 14px; font-weight: 500; }
@@ -140,7 +140,7 @@ button { font-family: inherit; }
 /* Parceiros */
 .parceiros { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
 .parceiro { border: 1px solid var(--lilas-2); border-radius: 24px; padding: 24px; display: flex; gap: 18px; align-items: center; }
-.parceiro__logo { flex: none; width: 80px; height: 80px; border-radius: 50%; background: var(--lilas); overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: 28px; font-weight: 700; color: var(--roxo); }
+.parceiro__logo { flex: none; width: 80px; aspect-ratio: 1; border-radius: 50%; background: var(--lilas); overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: 28px; font-weight: 700; color: var(--roxo); }
 .parceiro__logo img { width: 100%; height: 100%; object-fit: contain; }
 .parceiro h3 { margin: 0; font-size: 18px; color: var(--roxo-escuro); }
 .parceiro p { margin: 6px 0 0; font-size: 14px; line-height: 1.6; color: var(--texto-suave); }
@@ -188,3 +188,13 @@ body.modo-edicao [data-text] { outline: 2px dashed transparent; outline-offset: 
 body.modo-edicao [data-text]:hover { outline-color: #C9A8D6; }
 body.modo-edicao [data-text].selecionado { outline: 2px solid var(--roxo); }
 body.modo-edicao [data-img] { outline: 2px dashed #C9A8D6; outline-offset: 4px; cursor: pointer; }
+
+/* Moldura para redimensionar imagens (só no editor) */
+body.modo-edicao [data-img] { position: relative; }
+.moldura { position: absolute; z-index: 40; border: 2px solid var(--roxo); border-radius: 6px; pointer-events: none; box-shadow: 0 0 0 4px rgba(91,45,99,.15); }
+.alca { position: absolute; width: 18px; height: 18px; background: #fff; border: 2px solid var(--roxo); border-radius: 5px; pointer-events: auto; touch-action: none; }
+.alca--nw { left: -10px; top: -10px; cursor: nwse-resize; }
+.alca--ne { right: -10px; top: -10px; cursor: nesw-resize; }
+.alca--sw { left: -10px; bottom: -10px; cursor: nesw-resize; }
+.alca--se { right: -10px; bottom: -10px; cursor: nwse-resize; }
+.moldura__tam { position: absolute; left: 50%; bottom: -34px; transform: translateX(-50%); background: var(--roxo); color: #fff; font: 600 12px var(--sans); padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
