@@ -32,9 +32,14 @@ const TAMANHO_FOTO = { pequena: '240px', media: '340px', grande: '460px' };
 function aplicarImagem(chave, url) {
   $$(`[data-img="${chave}"]`).forEach((el) => {
     if (!url) return;
-    el.innerHTML = `<img src="${esc(url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    el.innerHTML = `<img src="${esc(url)}" alt="" style="width:100%;height:100%;object-fit:${el.dataset.fit || 'cover'}">`;
     aplicarAjuste(chave, el.dataset.ajuste);
   });
+}
+function aplicarLargura(el, largura) {
+  el.style.width = largura;
+  el.style.flex = largura ? `0 1 ${largura}` : '';
+  el.style.maxWidth = largura ? '100%' : '';
 }
 // Ajuste da foto: tamanho, formato, zoom e ponto de foco. Guardado como JSON em "<chave>.ajuste"
 function aplicarAjuste(chave, json) {
@@ -42,16 +47,13 @@ function aplicarAjuste(chave, json) {
   try { a = typeof json === 'string' ? JSON.parse(json || '{}') : (json || {}); } catch { a = {}; }
   $$(`[data-img="${chave}"]`).forEach((el) => {
     el.dataset.ajuste = JSON.stringify(a);
-    const largura = TAMANHO_FOTO[a.tam] || '';
-    el.style.width = largura;
-    el.style.flex = largura ? `0 1 ${largura}` : '';
-    el.style.maxWidth = largura ? '100%' : '';
-    el.style.marginInline = largura ? 'auto' : '';
+    const largura = a.w ? a.w + 'px' : (TAMANHO_FOTO[a.tam] || '');
+    aplicarLargura(el, largura);
     el.style.aspectRatio = a.formato || '';
     const img = el.querySelector('img');
-    if (img && img.style.objectFit === 'cover') {
+    if (img) {
       img.style.objectPosition = `${a.x ?? 50}% ${a.y ?? 50}%`;
-      img.style.transform = `scale(${(a.zoom || 100) / 100})`;
+      img.style.transform = a.zoom && a.zoom !== 100 ? `scale(${a.zoom / 100})` : '';
     }
   });
 }
@@ -60,6 +62,9 @@ Object.entries(t).forEach(([k, v]) => {
   if (k.endsWith('.ajuste')) return;
   if (k.endsWith('.photo')) aplicarImagem(k, v); else if (v) aplicarTexto(k, v);
 });
+function reaplicarAjustes() {
+  Object.entries(t).forEach(([k, v]) => { if (k.endsWith('.ajuste')) aplicarAjuste(k.slice(0, -7), v); });
+}
 Object.entries(t).forEach(([k, v]) => {
   if (k.endsWith('.ajuste')) aplicarAjuste(k.slice(0, -7), v);
 });
@@ -98,9 +103,10 @@ function desenharEventos() {
     const capa = e.cover_url || midias.find((m) => m.event_id === e.id && m.kind === 'foto')?.url;
     const ajuste = midias.find((m) => m.url === capa);
     return `<button class="evento" type="button" data-evento="${e.id}" aria-label="Abrir álbum: ${esc(e.name)}">
-      <span class="evento__capa">${capa ? `<img src="${esc(capa)}" alt="" loading="lazy"${ajuste ? ` style="${estiloMidia(ajuste)}"` : ''}>` : ''}<span class="evento__selo">Ver álbum</span></span>
+      <span class="evento__capa" data-img="evento.${e.id}.capa" data-nome="Capa: ${esc(e.name)}">${capa ? `<img src="${esc(capa)}" alt="" loading="lazy"${ajuste ? ` style="${estiloMidia(ajuste)}"` : ''}>` : ''}<span class="evento__selo">Ver álbum</span></span>
       <span class="evento__tipo">${esc(e.type)}</span><span class="evento__nome">${esc(e.name)}</span></button>`;
   }).join('');
+  reaplicarAjustes();
 }
 $('#filtros').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-tipo]'); if (!b) return;
@@ -196,35 +202,94 @@ if (destaques.length) {
 const parceiros = await listar('partners', 'sort');
 if (parceiros.length) {
   $('#lista-parceiros').innerHTML = parceiros.map((p) => `<div class="parceiro">
-    <span class="parceiro__logo">${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="">` : esc(p.name.charAt(0))}</span>
+    <span class="parceiro__logo" data-img="parceiro.${p.id}.photo" data-fit="contain" data-nome="Logo: ${esc(p.name)}">${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="">` : esc(p.name.charAt(0))}</span>
     <div><h3>${esc(p.name)}</h3>${p.description ? `<p>${esc(p.description)}</p>` : ''}
     ${p.instagram ? `<p><a href="https://instagram.com/${esc(p.instagram.replace('@', ''))}" target="_blank" rel="noopener">@${esc(p.instagram.replace('@', ''))}</a></p>` : ''}</div></div>`).join('');
   $('#parceiros').hidden = false;
+  reaplicarAjustes();
 }
 
 // ---------- Modo edição (quando o site abre dentro do editor do admin) ----------
 if (PREVIA) {
   document.body.classList.add('modo-edicao');
   $('#depoimentos').hidden = false; $('#parceiros').hidden = false;
+
+  // Moldura com cantinhos para puxar e mudar o tamanho da imagem
+  const moldura = document.createElement('div');
+  moldura.className = 'moldura'; moldura.hidden = true;
+  moldura.innerHTML = ['nw', 'ne', 'sw', 'se'].map((c) => `<span class="alca alca--${c}" data-canto="${c}" title="Puxe para aumentar ou diminuir"></span>`).join('') + '<span class="moldura__tam"></span>';
+  document.body.append(moldura);
+  let alvo = null;
+  function posicionar() {
+    if (!alvo || !alvo.isConnected) { moldura.hidden = true; return; }
+    const r = alvo.getBoundingClientRect();
+    Object.assign(moldura.style, { left: r.left + scrollX + 'px', top: r.top + scrollY + 'px', width: r.width + 'px', height: r.height + 'px' });
+    moldura.querySelector('.moldura__tam').textContent = Math.round(r.width) + ' px';
+  }
+  function mostrarMoldura(el) { alvo = el; moldura.hidden = !el; posicionar(); }
+  addEventListener('scroll', posicionar, { passive: true });
+  addEventListener('resize', posicionar);
+  new ResizeObserver(posicionar).observe(document.body);
+
+  moldura.addEventListener('pointerdown', (ev) => {
+    const alca = ev.target.closest('[data-canto]'); if (!alca || !alvo) return;
+    ev.preventDefault(); ev.stopPropagation();
+    alca.setPointerCapture(ev.pointerId);
+    const x0 = ev.clientX, w0 = alvo.getBoundingClientRect().width;
+    const sinal = alca.dataset.canto.includes('w') ? -1 : 1;
+    // imagem centralizada cresce para os dois lados: o movimento conta em dobro
+    const pai = alvo.parentElement, centro = getComputedStyle(pai).justifyContent === 'center' || alvo.style.marginInline === 'auto';
+    const fator = centro ? 2 : 1;
+    const max = Math.max(60, pai.getBoundingClientRect().width);
+    alca.onpointermove = (e) => {
+      const w = Math.round(Math.max(32, Math.min(max, w0 + sinal * fator * (e.clientX - x0))));
+      aplicarLargura(alvo, w + 'px');
+      posicionar();
+    };
+    alca.onpointerup = alca.onpointercancel = () => {
+      alca.onpointermove = alca.onpointerup = alca.onpointercancel = null;
+      window.parent.postMessage({ tipo: 'largura', chave: alvo.dataset.img, valor: Math.round(alvo.getBoundingClientRect().width) }, location.origin);
+    };
+  });
+
   document.addEventListener('click', (ev) => {
+    if (ev.target.closest('.moldura')) return;
     const el = ev.target.closest('[data-text], [data-img]');
     if (ev.target.closest('a')) ev.preventDefault();
     if (!el) return;
     ev.preventDefault();
+    if (el.dataset.img) ev.stopPropagation(); // não abre o álbum ao clicar na capa
     $$('.selecionado').forEach((x) => x.classList.remove('selecionado'));
     el.classList.add('selecionado');
+    mostrarMoldura(el.dataset.img ? el : null);
     window.parent.postMessage({ tipo: 'selecionar', chave: el.dataset.text || el.dataset.img, imagem: !!el.dataset.img }, location.origin);
   }, true);
+
   window.addEventListener('message', (ev) => {
     if (ev.origin !== location.origin) return;
     const { tipo, chave, valor } = ev.data || {};
     if (tipo === 'texto') aplicarTexto(chave, valor);
     if (tipo === 'imagem') aplicarImagem(chave, valor);
     if (tipo === 'ajuste') aplicarAjuste(chave, valor);
-    if (tipo === 'rolar') $(`[data-text="${chave}"], [data-img="${chave}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (tipo === 'rolar' || tipo === 'mostrar') {
+      const el = $(`[data-text="${chave}"], [data-img="${chave}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (tipo === 'mostrar' && el?.dataset.img) {
+        $$('.selecionado').forEach((x) => x.classList.remove('selecionado'));
+        el.classList.add('selecionado'); mostrarMoldura(el);
+      }
+    }
+    requestAnimationFrame(posicionar);
   });
+
   // Envia ao editor a lista de tudo que pode ser editado, com o texto atual
   const campos = $$('[data-text]').map((el) => ({ chave: el.dataset.text, valor: el.textContent, secao: el.closest('section')?.id || 'inicio' }));
-  const fotos = $$('[data-img]').map((el) => ({ chave: el.dataset.img, valor: t[el.dataset.img] || el.querySelector('img')?.getAttribute('src') || '', ajuste: t[el.dataset.img + '.ajuste'] || '{}', secao: el.closest('section')?.id || 'inicio' }));
+  const fotos = $$('[data-img]').map((el) => ({
+    chave: el.dataset.img, nome: el.dataset.nome || '',
+    valor: t[el.dataset.img] || el.querySelector('img')?.getAttribute('src') || '',
+    ajuste: t[el.dataset.img + '.ajuste'] || '{}',
+    largura: Math.round(el.getBoundingClientRect().width),
+    secao: el.closest('section')?.id || 'inicio'
+  }));
   window.parent.postMessage({ tipo: 'pronto', campos, fotos }, location.origin);
 }
