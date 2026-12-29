@@ -59,8 +59,9 @@ window.addEventListener('message', async (ev) => {
     atualizarStatus();
   }
 
-  if (tipo === 'zoom') {
-    mudarAjuste(ev.data.chave, { zoom: ev.data.valor });
+  if (tipo === 'zoom' || tipo === 'ajustar') {
+    // a foto foi mexida com o mouse na prévia (mover, cantinhos ou rodinha)
+    mudarAjuste(ev.data.chave, tipo === 'zoom' ? { zoom: ev.data.valor } : ev.data.valor);
     redesenharFoto(ev.data.chave);
     return;
   }
@@ -113,14 +114,14 @@ function painelFoto(chave) {
   const fit = AJUSTE_IMG[chave] || 'cover';
   const z = a.zoom || 100;
   return `<div class="campo" data-campo="${esc(chave)}" style="gap:10px">${esc(nomeCampo(chave))}
-    <div class="recorte" data-recorte="${esc(chave)}" style="aspect-ratio:${forma[0]};border-radius:${forma[1]};max-width:${forma[0] === '16 / 9' ? 300 : 220}px;display:flex;align-items:center;justify-content:center" title="Clique na parte mais importante da foto">
-      ${caminho ? `<img src="${esc(caminho)}" alt="" style="object-fit:${fit};object-position:${a.x ?? 50}% ${a.y ?? 50}%;transform:scale(${z / 100})">` : '<span class="dica">Sem foto</span>'}
+    <div class="recorte" data-recorte="${esc(chave)}" style="aspect-ratio:${forma[0]};border-radius:${forma[1]};max-width:${forma[0] === '16 / 9' ? 300 : 220}px;display:flex;align-items:center;justify-content:center" title="Arraste a foto para mover · rodinha do mouse para zoom">
+      ${caminho ? `<img src="${esc(caminho)}" alt="" style="object-fit:${fit};object-position:${a.x ?? 50}% ${a.y ?? 50}%;transform-origin:${a.x ?? 50}% ${a.y ?? 50}%;transform:scale(${z / 100})">` : '<span class="dica">Sem foto</span>'}
       <span class="recorte__ponto" style="left:${a.x ?? 50}%;top:${a.y ?? 50}%"></span>
     </div>
-    <span class="dica" style="font-weight:400">Clique na miniatura no ponto que deve ficar sempre à vista (um rosto, por exemplo).</span>
+    <span class="dica" style="font-weight:400">Arraste a foto com o mouse (aqui ou na prévia) para escolher o que aparece. Para aumentar, puxe os cantinhos na prévia ou use a rodinha do mouse.</span>
     <label style="display:flex;flex-direction:column;gap:6px;font-size:12px">Tamanho da imagem: <b data-zoom-txt="${esc(chave)}">${z}%</b>
       <input type="range" min="20" max="300" step="2" value="${z}" data-zoom="${esc(chave)}" style="accent-color:var(--roxo)"></label>
-    <span class="dica" style="font-weight:400">👈 Ou clique na imagem na prévia e puxe os cantinhos. Só a imagem muda; o espaço em volta continua igual.</span>
+    <span class="dica" style="font-weight:400">👈 Ou direto na prévia: clique na foto e arraste com o mouse para mover (aparece uma grade); puxe os cantinhos ou use a rodinha para aumentar ou diminuir. O espaço em volta continua igual.</span>
     <span style="font-size:12px">Forma do espaço da imagem</span>
     <div class="pilulas">${Object.entries(FORMATOS).map(([k, v]) => `<button type="button" class="pilula" data-ajuste="${esc(chave)}" data-campo-ajuste="formato" data-valor="${k}" aria-pressed="${(a.formato || '') === k}">${v}</button>`).join('')}</div>
     <details style="font-size:12px"><summary style="cursor:pointer;font-weight:600">Mudar o tamanho do espaço (opcional)</summary>
@@ -147,12 +148,6 @@ function mudarAjuste(chave, mudanca) {
 $('#campos').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-ajuste]');
   if (b) { mudarAjuste(b.dataset.ajuste, { [b.dataset.campoAjuste]: b.dataset.valor }); redesenharFoto(b.dataset.ajuste); enviar({ tipo: 'mostrar', chave: b.dataset.ajuste }); return; }
-  const r = ev.target.closest('[data-recorte]');
-  if (r) {
-    const box = r.getBoundingClientRect();
-    mudarAjuste(r.dataset.recorte, { x: Math.round(((ev.clientX - box.left) / box.width) * 100), y: Math.round(((ev.clientY - box.top) / box.height) * 100) });
-    redesenharFoto(r.dataset.recorte); enviar({ tipo: 'mostrar', chave: r.dataset.recorte }); return;
-  }
   const z = ev.target.closest('[data-resetar]');
   if (z) { atual[z.dataset.resetar + '.ajuste'] = '{}'; enviar({ tipo: 'ajuste', chave: z.dataset.resetar, valor: '{}' }); atualizarStatus(); redesenharFoto(z.dataset.resetar); }
 });
@@ -170,6 +165,41 @@ $('#campos').addEventListener('input', (ev) => {
   if (img) img.style.transform = `scale(${z.value / 100})`;
   document.querySelector(`[data-zoom-txt="${CSS.escape(z.dataset.zoom)}"]`).textContent = z.value + '%';
 });
+
+// Miniatura: arrastar a foto para mover e rodinha para zoom (igual na prévia)
+$('#campos').addEventListener('pointerdown', (ev) => {
+  const r = ev.target.closest('[data-recorte]'); if (!r || !r.querySelector('img')) return;
+  ev.preventDefault();
+  r.setPointerCapture(ev.pointerId);
+  const chave = r.dataset.recorte, a0 = lerAjuste(chave), box = r.getBoundingClientRect();
+  const x0 = a0.x ?? 50, y0 = a0.y ?? 50, fator = 100 / Math.max(0.35, (a0.zoom || 100) / 100);
+  const img = r.querySelector('img'), ponto = r.querySelector('.recorte__ponto');
+  let x = x0, y = y0;
+  r.classList.add('recorte--arrastando');
+  r.onpointermove = (e) => {
+    x = Math.round(Math.max(0, Math.min(100, x0 - ((e.clientX - ev.clientX) / box.width) * fator)));
+    y = Math.round(Math.max(0, Math.min(100, y0 - ((e.clientY - ev.clientY) / box.height) * fator)));
+    img.style.objectPosition = img.style.transformOrigin = `${x}% ${y}%`;
+    ponto.style.left = x + '%'; ponto.style.top = y + '%';
+    enviar({ tipo: 'ajuste', chave, valor: JSON.stringify({ ...a0, x, y }) });
+  };
+  r.onpointerup = r.onpointercancel = () => {
+    r.onpointermove = r.onpointerup = r.onpointercancel = null;
+    r.classList.remove('recorte--arrastando');
+    mudarAjuste(chave, { x, y }); redesenharFoto(chave); enviar({ tipo: 'mostrar', chave });
+  };
+});
+let esperaRodaMini;
+$('#campos').addEventListener('wheel', (ev) => {
+  const r = ev.target.closest('[data-recorte]'); if (!r || !r.querySelector('img')) return;
+  ev.preventDefault();
+  const chave = r.dataset.recorte, a = lerAjuste(chave);
+  const z = Math.max(20, Math.min(300, (a.zoom || 100) + (ev.deltaY < 0 ? 5 : -5)));
+  r.querySelector('img').style.transform = `scale(${z / 100})`;
+  mudarAjuste(chave, { zoom: z });
+  clearTimeout(esperaRodaMini);
+  esperaRodaMini = setTimeout(() => { redesenharFoto(chave); enviar({ tipo: 'mostrar', chave }); }, 300);
+}, { passive: false });
 
 // Publicar
 $('#publicar').addEventListener('click', async () => {
