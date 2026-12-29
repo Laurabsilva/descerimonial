@@ -1,6 +1,8 @@
 // Site público: carrega textos, serviços, galeria, depoimentos e parceiros do banco
 import { listar, textos, esc, svgIcone } from './db.js';
-import { WHATSAPP, INSTAGRAM } from './config.js';
+import * as CONFIG from './config.js';
+const { WHATSAPP, INSTAGRAM } = CONFIG;
+const LINK_AVALIACAO = CONFIG.LINK_AVALIACAO || ''; // opcional: link da página de avaliações
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -60,6 +62,7 @@ function aplicarAjuste(chave, json) {
     const img = el.querySelector('img');
     if (img) {
       img.style.objectPosition = `${a.x ?? 50}% ${a.y ?? 50}%`;
+      img.style.transformOrigin = `${a.x ?? 50}% ${a.y ?? 50}%`; // o zoom acompanha o ponto escolhido
       img.style.transform = a.zoom && a.zoom !== 100 ? `scale(${a.zoom / 100})` : '';
     }
   });
@@ -196,14 +199,22 @@ tc.addEventListener('touchend', (ev) => {
 
 // ---------- Depoimentos em faixa ----------
 const nomeEvento = (id) => eventos.find((e) => e.id === id)?.type || '';
-const destaques = opinioes.filter((o) => o.stars === 5);
+const destaques = opinioes.filter((o) => o.stars >= 4);
 if (destaques.length) {
-  const cartoes = destaques.map((o) => `<div class="depo"><p class="estrelas" aria-label="5 estrelas">★★★★★</p>
-    <p class="depo__texto">${esc(o.text)}</p><p class="depo__autor">${esc(o.author)}${nomeEvento(o.event_id) ? ' · ' + esc(nomeEvento(o.event_id)) : ''}</p></div>`).join('');
+  const cartoes = destaques.map((o) => `<div class="depo"><p class="estrelas" aria-label="${o.stars} estrelas">${'★'.repeat(o.stars)}</p>
+    <p class="depo__texto">${esc(o.text)}</p><div class="depo__pessoa">${o.photo_url ? `<img src="${esc(o.photo_url)}" alt="" loading="lazy">` : `<span class="depo__inicial" aria-hidden="true">${esc(o.author.charAt(0))}</span>`}<p class="depo__autor">${esc(o.author)}${nomeEvento(o.event_id) ? ' · ' + esc(nomeEvento(o.event_id)) : ''}</p></div></div>`).join('');
   const trilho = cartoes.repeat(Math.max(1, Math.ceil(6 / destaques.length))); // faixa sempre cheia
   $('#faixa').innerHTML = trilho + trilho; // duplicado para girar sem emenda
-  $('#depoimentos').hidden = false;
+} else {
+  // Ainda sem depoimentos cadastrados: a seção continua aparecendo, com um convite
+  $('.faixa').outerHTML = `<div class="container" style="display:flex;justify-content:center">
+    <div class="depo" style="width:100%;max-width:560px;margin:0;align-items:center;text-align:center">
+      <p class="estrelas" aria-hidden="true">★★★★★</p>
+      <p class="depo__texto">Em breve, as palavras das famílias que confiaram na gente vão aparecer aqui.</p>
+      ${LINK_AVALIACAO ? `<a class="btn" href="${esc(LINK_AVALIACAO)}" target="_blank" rel="noopener">Já fez festa com a gente? Avalie</a>` : ''}
+    </div></div>`;
 }
+$('#depoimentos').hidden = false;
 
 // ---------- Parceiros ----------
 const parceiros = await listar('partners', 'sort');
@@ -212,57 +223,93 @@ if (parceiros.length) {
     <span class="parceiro__logo" data-img="parceiro.${p.id}.photo" data-fit="contain" data-nome="Logo: ${esc(p.name)}">${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="">` : esc(p.name.charAt(0))}</span>
     <div><h3>${esc(p.name)}</h3>${p.description ? `<p>${esc(p.description)}</p>` : ''}
     ${p.instagram ? `<p><a href="https://instagram.com/${esc(p.instagram.replace('@', ''))}" target="_blank" rel="noopener">@${esc(p.instagram.replace('@', ''))}</a></p>` : ''}</div></div>`).join('');
-  $('#parceiros').hidden = false;
   reaplicarAjustes();
+} else {
+  $('#lista-parceiros').outerHTML = '<p class="vazio">Em breve, nossos parceiros por aqui.</p>';
 }
+$('#parceiros').hidden = false;
 
 // ---------- Modo edição (quando o site abre dentro do editor do admin) ----------
 if (PREVIA) {
   document.body.classList.add('modo-edicao');
   $('#depoimentos').hidden = false; $('#parceiros').hidden = false;
 
-  // Moldura com cantinhos para puxar e mudar o tamanho da imagem
+  // Moldura em volta da foto selecionada:
+  //  - arrastar a foto com o mouse = mover a imagem dentro do quadro (aparece uma grade para ajudar)
+  //  - puxar um cantinho = aumentar ou diminuir a imagem
+  //  - rodinha do mouse = zoom
   const moldura = document.createElement('div');
   moldura.className = 'moldura'; moldura.hidden = true;
-  moldura.innerHTML = ['nw', 'ne', 'sw', 'se'].map((c) => `<span class="alca alca--${c}" data-canto="${c}" title="Puxe para aumentar ou diminuir"></span>`).join('') + '<span class="moldura__tam"></span>';
+  moldura.innerHTML = '<span class="moldura__grade" aria-hidden="true"></span>'
+    + ['nw', 'ne', 'sw', 'se'].map((c) => `<span class="alca alca--${c}" data-canto="${c}" title="Puxe para aumentar ou diminuir"></span>`).join('')
+    + '<span class="moldura__tam"></span>';
   document.body.append(moldura);
   let alvo = null;
-  // a moldura fica em volta da IMAGEM (não do quadro)
-  const imagemDe = (el) => el?.querySelector('img') || el;
+  const lerA = () => { try { return JSON.parse(alvo?.dataset.ajuste || '{}'); } catch { return {}; } };
+  const limitar = (v, min, max) => Math.max(min, Math.min(max, v));
   function posicionar() {
     if (!alvo || !alvo.isConnected) { moldura.hidden = true; return; }
-    const r = imagemDe(alvo).getBoundingClientRect();
-    Object.assign(moldura.style, { left: r.left + scrollX + 'px', top: r.top + scrollY + 'px', width: r.width + 'px', height: r.height + 'px' });
-    let z = 100; try { z = JSON.parse(alvo.dataset.ajuste || '{}').zoom || 100; } catch {}
-    moldura.querySelector('.moldura__tam').textContent = alvo.querySelector('img') ? `Imagem: ${z}%` : 'Sem imagem';
-    moldura.querySelectorAll('.alca').forEach((x) => { x.hidden = !alvo.querySelector('img'); });
+    const r = alvo.getBoundingClientRect(); // o quadro onde a foto aparece
+    Object.assign(moldura.style, { left: r.left + scrollX + 'px', top: r.top + scrollY + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: getComputedStyle(alvo).borderRadius });
+    const temImg = !!alvo.querySelector('img');
+    moldura.classList.toggle('moldura--sem-img', !temImg);
+    moldura.querySelector('.moldura__tam').textContent = temImg ? `Imagem ${lerA().zoom || 100}% · arraste para mover` : 'Sem imagem';
+    moldura.querySelectorAll('.alca').forEach((x) => { x.hidden = !temImg; });
   }
   function mostrarMoldura(el) { alvo = el; moldura.hidden = !el; posicionar(); }
   addEventListener('scroll', posicionar, { passive: true });
   addEventListener('resize', posicionar);
   new ResizeObserver(posicionar).observe(document.body);
+  const avisarEditor = (mudanca) => window.parent.postMessage({ tipo: 'ajustar', chave: alvo.dataset.img, valor: mudanca }, location.origin);
 
-  // Puxar um cantinho = aumentar ou diminuir só a imagem (o quadro continua igual)
   moldura.addEventListener('pointerdown', (ev) => {
-    const alca = ev.target.closest('[data-canto]'); if (!alca || !alvo) return;
-    const img = alvo.querySelector('img'); if (!img) return;
+    if (!alvo || !alvo.querySelector('img')) return;
     ev.preventDefault(); ev.stopPropagation();
-    alca.setPointerCapture(ev.pointerId);
-    let a0 = {}; try { a0 = JSON.parse(alvo.dataset.ajuste || '{}'); } catch {}
-    const z0 = a0.zoom || 100, w0 = img.getBoundingClientRect().width, x0 = ev.clientX;
-    const sinal = alca.dataset.canto.includes('w') ? -1 : 1;
-    let z = z0;
-    alca.onpointermove = (e) => {
-      const w = Math.max(8, w0 + sinal * 2 * (e.clientX - x0)); // a imagem cresce a partir do centro
-      z = Math.round(Math.max(20, Math.min(300, z0 * w / w0)));
-      aplicarAjuste(alvo.dataset.img, { ...a0, zoom: z });
+    const pega = ev.target.closest('[data-canto]') || moldura;
+    pega.setPointerCapture(ev.pointerId);
+    const a0 = lerA(), z0 = a0.zoom || 100, x0 = a0.x ?? 50, y0 = a0.y ?? 50;
+    const r = alvo.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const d0 = Math.max(10, Math.hypot(ev.clientX - cx, ev.clientY - cy));
+    const px = ev.clientX, py = ev.clientY;
+    const canto = pega !== moldura;
+    let mudanca = {};
+    moldura.classList.add(canto ? 'moldura--zoom' : 'moldura--arrastando');
+    pega.onpointermove = (e) => {
+      if (canto) {
+        // a distância até o centro diz o quanto aumentou ou diminuiu
+        const z = Math.round(limitar(z0 * Math.hypot(e.clientX - cx, e.clientY - cy) / d0, 20, 300));
+        mudanca = { zoom: z };
+      } else {
+        // arrastar para a direita mostra mais o lado esquerdo da foto, e vice-versa
+        const fator = 100 / Math.max(0.35, z0 / 100);
+        mudanca = {
+          x: Math.round(limitar(x0 - ((e.clientX - px) / r.width) * fator, 0, 100)),
+          y: Math.round(limitar(y0 - ((e.clientY - py) / r.height) * fator, 0, 100))
+        };
+      }
+      aplicarAjuste(alvo.dataset.img, { ...a0, ...mudanca });
       posicionar();
     };
-    alca.onpointerup = alca.onpointercancel = () => {
-      alca.onpointermove = alca.onpointerup = alca.onpointercancel = null;
-      window.parent.postMessage({ tipo: 'zoom', chave: alvo.dataset.img, valor: z }, location.origin);
+    pega.onpointerup = pega.onpointercancel = () => {
+      pega.onpointermove = pega.onpointerup = pega.onpointercancel = null;
+      moldura.classList.remove('moldura--zoom', 'moldura--arrastando');
+      if (Object.keys(mudanca).length) avisarEditor(mudanca);
     };
   });
+
+  // Rodinha do mouse em cima da foto = zoom
+  let esperaRoda;
+  moldura.addEventListener('wheel', (ev) => {
+    if (!alvo || !alvo.querySelector('img')) return;
+    ev.preventDefault();
+    const a = lerA();
+    const z = Math.round(limitar((a.zoom || 100) + (ev.deltaY < 0 ? 5 : -5), 20, 300));
+    aplicarAjuste(alvo.dataset.img, { ...a, zoom: z });
+    posicionar();
+    clearTimeout(esperaRoda);
+    esperaRoda = setTimeout(() => avisarEditor({ zoom: z }), 250);
+  }, { passive: false });
 
   document.addEventListener('click', (ev) => {
     if (ev.target.closest('.moldura')) return;
